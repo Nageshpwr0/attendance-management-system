@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Attendance App</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f5f5f5; }
+        .header { background: #007AFF; color: white; padding: 20px; text-align: center; }
+        .date { margin: 10px 0; font-size: 16px; }
+        .employee-card { background: white; margin: 10px; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .employee-info { margin-bottom: 15px; }
+        .name { font-size: 18px; font-weight: bold; }
+        .id, .dept { color: #666; font-size: 14px; }
+        .status-buttons { display: flex; gap: 5px; }
+        .status-btn { flex: 1; padding: 10px; border: none; border-radius: 5px; background: #f0f0f0; cursor: pointer; }
+        .status-btn.selected { background: #007AFF; color: white; }
+        .loading { text-align: center; padding: 50px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Daily Attendance</h1>
+        <div class="date" id="currentDate"></div>
+    </div>
+    
+    <div id="loading" class="loading">Loading employees...</div>
+    <div id="employeeList"></div>
+
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+        let employees = [];
+        let attendance = {};
+
+        document.getElementById('currentDate').textContent = new Date().toLocaleDateString();
+
+        async function loadEmployees() {
+            try {
+                const response = await fetch(`${API_BASE}/employees`);
+                employees = await response.json();
+                renderEmployees();
+                document.getElementById('loading').style.display = 'none';
+            } catch (error) {
+                document.getElementById('loading').textContent = 'Error loading employees. Make sure backend is running.';
+            }
+        }
+
+        function renderEmployees() {
+            const container = document.getElementById('employeeList');
+            container.innerHTML = employees.map(emp => `
+                <div class="employee-card">
+                    <div class="employee-info">
+                        <div class="name">${emp.name}</div>
+                        <div class="id">ID: ${emp.employee_id}</div>
+                        <div class="dept">${emp.department}</div>
+                    </div>
+                    <div class="status-buttons">
+                        <button class="status-btn" onclick="markAttendance('${emp.employee_id}', 'Present')">Present</button>
+                        <button class="status-btn" onclick="markAttendance('${emp.employee_id}', 'Absent')">Absent</button>
+                        <button class="status-btn" onclick="markAttendance('${emp.employee_id}', 'Late')">Late</button>
+                        <button class="status-btn" onclick="markAttendance('${emp.employee_id}', 'Night')">Night</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function markAttendance(employeeId, status) {
+            try {
+                const date = new Date().toISOString().split('T')[0];
+                await fetch(`${API_BASE}/attendance/punch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        employee_id: employeeId,
+                        date: date,
+                        status: status
+                    })
+                });
+                
+                attendance[employeeId] = status;
+                updateButtonStyles(employeeId, status);
+            } catch (error) {
+                alert('Error marking attendance');
+            }
+        }
+
+        function updateButtonStyles(employeeId, selectedStatus) {
+            const card = document.querySelector(`[onclick*="${employeeId}"]`).closest('.employee-card');
+            const buttons = card.querySelectorAll('.status-btn');
+            buttons.forEach(btn => {
+                btn.classList.remove('selected');
+                if (btn.textContent === selectedStatus) {
+                    btn.classList.add('selected');
+                }
+            });
+        }
+
+        loadEmployees();
+    </script>
+</body>
+</html>
